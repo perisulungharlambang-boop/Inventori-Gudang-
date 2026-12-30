@@ -10,6 +10,7 @@ export default function Laporan() {
   const [startDate, setStartDate] = useState(format(startOfMonth(new Date()), 'yyyy-MM-dd'));
   const [endDate, setEndDate] = useState(format(endOfMonth(new Date()), 'yyyy-MM-dd'));
   const [filterType, setFilterType] = useState<'ALL' | 'IN' | 'OUT'>('ALL');
+  const [filterProductId, setFilterProductId] = useState('');
 
   const products = useLiveQuery(() => db.products.toArray()) || [];
   const salesmen = useLiveQuery(() => db.salesmen.toArray()) || [];
@@ -23,10 +24,11 @@ export default function Laporan() {
           end: new Date(endDate)
         });
         const typeMatch = filterType === 'ALL' || t.type === filterType;
-        return dateMatch && typeMatch;
+        const productMatch = !filterProductId || t.productId === Number(filterProductId);
+        return dateMatch && typeMatch && productMatch;
       })
       .sort((a, b) => b.date.getTime() - a.date.getTime());
-  }, [transactions, startDate, endDate, filterType]);
+  }, [transactions, startDate, endDate, filterType, filterProductId]);
 
   const exportToExcel = () => {
     const dataForExport = filteredData.map(t => {
@@ -110,6 +112,19 @@ export default function Laporan() {
               <option value="ALL">Semua Tipe</option>
               <option value="IN">Barang Masuk</option>
               <option value="OUT">Barang Keluar</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Item Barang</label>
+            <select
+              value={filterProductId}
+              onChange={(e) => setFilterProductId(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-sans"
+            >
+              <option value="">Semua Barang</option>
+              {products.map(product => (
+                <option key={product.id} value={product.id}>{product.name}</option>
+              ))}
             </select>
           </div>
         </div>
