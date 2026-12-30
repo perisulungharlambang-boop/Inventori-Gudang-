@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Inventori Gudang Sanvinal</string>
+    <string name="title_activity_main">Inventori Gudang Sanvinal</string>
+    <string name="package_name">com.sanvinal.inventorigudang</string>
+    <string name="custom_url_scheme">com.sanvinal.inventorigudang</string>
+</resources>

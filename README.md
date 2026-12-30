@@ -388,6 +388,31 @@ npm run clean
 ```
 Menghapus folder `dist` dan file `server.js`.
 
+### Build APK Android dengan Capacitor
+
+Persyaratan: Android Studio, Android SDK, dan Java yang didukung oleh versi Android Gradle Plugin proyek.
+
+1. Tambahkan platform Android (cukup sekali):
+   ```bash
+   npx cap add android
+   ```
+2. Build aplikasi web dan sinkronkan ke Android:
+   ```bash
+   npm run android:sync
+   ```
+3. Build APK debug dari terminal (Linux/macOS):
+   ```bash
+   cd android && ./gradlew assembleDebug
+   ```
+   Di Windows, jalankan `gradlew.bat assembleDebug` dari folder `android`. APK tersedia di `android/app/build/outputs/apk/debug/app-debug.apk`.
+4. Atau buka proyek Android di Android Studio:
+   ```bash
+   npm run android:open
+   ```
+   Pilih **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
+
+Setelah perubahan pada aplikasi web, jalankan `npm run android:sync` lagi sebelum membuat APK. Untuk rilis Play Store, buat APK/AAB bertanda tangan melalui **Build > Generate Signed Bundle / APK** di Android Studio.
+
 ### Specifications
 - **Bundle Tool**: Vite
 - **Output Format**: ES Modules
