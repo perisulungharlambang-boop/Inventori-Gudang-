@@ -484,6 +484,8 @@ Gunakan [`database-backup-template.json`](./database-backup-template.json) sebag
 
 Transaksi `OUT` dapat menyertakan `salesmanId`. `id` boleh dihilangkan agar dibuat otomatis saat restore; pastikan `productId` dan `salesmanId` merujuk ke data master yang sesuai.
 
+Pada Android, tombol backup membuka menu berbagi sistem; pilih aplikasi tujuan untuk menyimpan file JSON. Restore memvalidasi isi file sebelum mengganti data, dan tanggal transaksi JSON dikonversi kembali ke tanggal aplikasi.
+
 ---
 
 ## 🚀 Future Enhancements

@@ -12,7 +12,126 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { db } from '../db';
+import type { Product, Salesman, Transaction } from '../db';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { motion } from 'motion/react';
+
+interface DatabaseBackup {
+  products: Product[];
+  salesmen: Salesman[];
+  transactions: Transaction[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isOptionalId(value: unknown): value is number | undefined {
+  return value === undefined || (typeof value === 'number' && Number.isInteger(value) && value >= 1);
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
+}
+
+function parseDatabaseBackup(value: unknown): DatabaseBackup {
+  if (!isRecord(value) ||
+      !Array.isArray(value.products) ||
+      !Array.isArray(value.salesmen) ||
+      !Array.isArray(value.transactions)) {
+    throw new Error('File backup harus berisi array products, salesmen, dan transactions.');
+  }
+
+  const products = value.products.map((product) => {
+    if (!isRecord(product) ||
+        typeof product.name !== 'string' ||
+        typeof product.sku !== 'string' ||
+        typeof product.unit !== 'string' ||
+        !isOptionalId(product.id)) {
+      throw new Error('Data produk pada file backup tidak valid.');
+    }
+    return {
+      id: product.id,
+      name: product.name,
+      sku: product.sku,
+      unit: product.unit
+    };
+  });
+
+  const salesmen = value.salesmen.map((salesman) => {
+    if (!isRecord(salesman) ||
+        typeof salesman.name !== 'string' ||
+        typeof salesman.code !== 'string' ||
+        !isOptionalId(salesman.id)) {
+      throw new Error('Data salesman pada file backup tidak valid.');
+    }
+    return {
+      id: salesman.id,
+      name: salesman.name,
+      code: salesman.code
+    };
+  });
+
+  const transactions = value.transactions.map((transaction) => {
+    if (!isRecord(transaction) ||
+        !isOptionalId(transaction.id) ||
+        (transaction.type !== 'IN' && transaction.type !== 'OUT') ||
+        typeof transaction.docNumber !== 'string' ||
+        !isPositiveInteger(transaction.productId) ||
+        (transaction.salesmanId !== undefined && !isPositiveInteger(transaction.salesmanId)) ||
+        typeof transaction.qty !== 'number' ||
+        !Number.isFinite(transaction.qty) ||
+        transaction.qty <= 0 ||
+        (transaction.note !== undefined && typeof transaction.note !== 'string')) {
+      throw new Error('Data transaksi pada file backup tidak valid.');
+    }
+
+    const date = transaction.date instanceof Date
+      ? transaction.date
+      : new Date(transaction.date as string | number);
+    if (!Number.isFinite(date.getTime())) {
+      throw new Error('Tanggal transaksi pada file backup tidak valid.');
+    }
+    return { ...transaction, date } as Transaction;
+  });
+
+  return { products, salesmen, transactions };
+}
+
+async function saveJsonBackup(data: DatabaseBackup, filename: string) {
+  const content = JSON.stringify(data, null, 2);
+
+  if (Capacitor.isNativePlatform()) {
+    const { uri } = await Filesystem.writeFile({
+      path: filename,
+      data: content,
+      directory: Directory.Cache,
+      encoding: Encoding.UTF8
+    });
+    await Share.share({
+      title: filename,
+      files: [uri],
+      dialogTitle: 'Bagikan file backup'
+    });
+    return;
+  }
+
+  const file = new File([content], filename, { type: 'application/json' });
+
+  if (navigator.share && navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file], title: filename });
+    return;
+  }
+
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export default function Settings() {
   const [appName, setAppName] = useState(() => localStorage.getItem('app_name') || 'Sanvinal');
@@ -69,14 +188,9 @@ export default function Settings() {
         exportedAt: new Date().toISOString()
       };
 
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `backup_lengkap_${new Date().toISOString().split('T')[0]}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveJsonBackup(data, `backup_lengkap_${new Date().toISOString().split('T')[0]}.json`);
     } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       console.error("Backup failed:", error);
       alert("Gagal melakukan backup database.");
     }
@@ -97,14 +211,9 @@ export default function Settings() {
         exportedAt: new Date().toISOString()
       };
 
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `backup_master_produk_${new Date().toISOString().split('T')[0]}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveJsonBackup(data, `backup_master_produk_${new Date().toISOString().split('T')[0]}.json`);
     } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       console.error("Master backup failed:", error);
       alert("Gagal melakukan backup master data.");
     }
@@ -112,12 +221,16 @@ export default function Settings() {
 
   const restoreDatabase = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     const reader = new FileReader();
     reader.onload = async (event) => {
       try {
-        const data = JSON.parse(event.target?.result as string);
+        if (typeof event.target?.result !== 'string') {
+          throw new Error('File backup tidak dapat dibaca.');
+        }
+        const data = parseDatabaseBackup(JSON.parse(event.target.result));
         
         if (confirm('Restorasi akan menghapus data saat ini. Lanjutkan?')) {
           await db.transaction('rw', db.products, db.salesmen, db.transactions, async () => {
@@ -134,7 +247,9 @@ export default function Settings() {
         }
       } catch (error) {
         console.error("Restore failed:", error);
-        alert("Gagal melakukan restorasi data. Pastikan format file benar.");
+        alert(error instanceof Error
+          ? `Gagal melakukan restorasi data: ${error.message}`
+          : "Gagal melakukan restorasi data. Pastikan format file benar.");
       }
     };
     reader.readAsText(file);
