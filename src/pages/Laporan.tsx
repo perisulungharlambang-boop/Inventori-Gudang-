@@ -1,16 +1,19 @@
 import React, { useState, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { FileSpreadsheet, Download, Search, Calendar as CalendarIcon, Filter } from 'lucide-react';
-import { format, startOfMonth, endOfMonth, isWithinInterval } from 'date-fns';
-import { id as idLocale } from 'date-fns/locale';
+import { FileSpreadsheet, Download, Filter, ArrowDownRight, ArrowUpRight, ClipboardList, Boxes } from 'lucide-react';
+import { format, startOfMonth, endOfMonth, startOfDay, endOfDay } from 'date-fns';
 import * as XLSX from 'xlsx';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 
 export default function Laporan() {
   const [startDate, setStartDate] = useState(format(startOfMonth(new Date()), 'yyyy-MM-dd'));
   const [endDate, setEndDate] = useState(format(endOfMonth(new Date()), 'yyyy-MM-dd'));
   const [filterType, setFilterType] = useState<'ALL' | 'IN' | 'OUT'>('ALL');
   const [filterProductId, setFilterProductId] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
 
   const products = useLiveQuery(() => db.products.toArray()) || [];
   const salesmen = useLiveQuery(() => db.salesmen.toArray()) || [];
@@ -19,10 +22,10 @@ export default function Laporan() {
   const filteredData = useMemo(() => {
     return transactions
       .filter(t => {
-        const dateMatch = isWithinInterval(t.date, {
-          start: new Date(startDate),
-          end: new Date(endDate)
-        });
+        const invalidDateRange = startDate && endDate && startDate > endDate;
+        const dateMatch = !invalidDateRange &&
+          (!startDate || t.date >= startOfDay(new Date(startDate))) &&
+          (!endDate || t.date <= endOfDay(new Date(endDate)));
         const typeMatch = filterType === 'ALL' || t.type === filterType;
         const productMatch = !filterProductId || t.productId === Number(filterProductId);
         return dateMatch && typeMatch && productMatch;
@@ -30,35 +33,59 @@ export default function Laporan() {
       .sort((a, b) => b.date.getTime() - a.date.getTime());
   }, [transactions, startDate, endDate, filterType, filterProductId]);
 
-  const exportToExcel = () => {
-    const dataForExport = filteredData.map(t => {
-      const product = products.find(p => p.id === t.productId);
-      const salesman = salesmen.find(s => s.id === t.salesmanId);
-      
-      // Calculate current stock for the report (simple version: current stock as of today or just display transaction)
-      // The requirement asks for "Sisa Stok", which usually means stock after that transaction.
-      // But calculating that accurately per row requires historical aggregation.
-      // For this MVP, we provide the core transaction data.
-      
-      return {
-        'Tanggal': format(t.date, 'dd/MM/yyyy'),
-        'No. Bukti / Surat Jalan': t.docNumber,
-        'Tipe': t.type === 'IN' ? 'MASUK' : 'KELUAR',
-        'Nama Item': product?.name || 'N/A',
-        'SKU': product?.sku || 'N/A',
-        'Salesman': salesman?.name || '-',
-        'Qty Masuk': t.type === 'IN' ? t.qty : 0,
-        'Qty Keluar': t.type === 'OUT' ? t.qty : 0,
-        'Keterangan': t.note || ''
-      };
-    });
+  const totalIncoming = filteredData
+    .filter(transaction => transaction.type === 'IN')
+    .reduce((total, transaction) => total + transaction.qty, 0);
+  const totalOutgoing = filteredData
+    .filter(transaction => transaction.type === 'OUT')
+    .reduce((total, transaction) => total + transaction.qty, 0);
 
-    const worksheet = XLSX.utils.json_to_sheet(dataForExport);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Laporan Gudang");
-    
-    const fileName = `Laporan_Gudang_${startDate}_sd_${endDate}.xlsx`;
-    XLSX.writeFile(workbook, fileName);
+  const exportToExcel = async () => {
+    setIsExporting(true);
+    try {
+      const dataForExport = filteredData.map(t => {
+        const product = products.find(p => p.id === t.productId);
+        const salesman = salesmen.find(s => s.id === t.salesmanId);
+
+        return {
+          'Tanggal': format(t.date, 'dd/MM/yyyy'),
+          'No. Bukti / Surat Jalan': t.docNumber,
+          'Tipe': t.type === 'IN' ? 'MASUK' : 'KELUAR',
+          'Nama Item': product?.name || 'N/A',
+          'SKU': product?.sku || 'N/A',
+          'Salesman': salesman?.name || '-',
+          'Qty Masuk': t.type === 'IN' ? t.qty : 0,
+          'Qty Keluar': t.type === 'OUT' ? t.qty : 0,
+          'Keterangan': t.note || ''
+        };
+      });
+
+      const worksheet = XLSX.utils.json_to_sheet(dataForExport);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Laporan Gudang");
+
+      const fileName = `Laporan_Gudang_${startDate}_sd_${endDate}.xlsx`;
+      if (Capacitor.isNativePlatform()) {
+        const fileData = XLSX.write(workbook, { bookType: 'xlsx', type: 'base64' });
+        const { uri } = await Filesystem.writeFile({
+          path: fileName,
+          data: fileData,
+          directory: Directory.Cache
+        });
+        await Share.share({
+          title: fileName,
+          files: [uri],
+          dialogTitle: 'Bagikan laporan Excel'
+        });
+      } else {
+        XLSX.writeFile(workbook, fileName);
+      }
+    } catch (error) {
+      console.error('Gagal mengekspor laporan Excel:', error);
+      window.alert('Gagal mengekspor laporan Excel. Silakan coba lagi.');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -70,11 +97,11 @@ export default function Laporan() {
         </div>
         <button
           onClick={exportToExcel}
-          disabled={filteredData.length === 0}
+          disabled={filteredData.length === 0 || isExporting}
           className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white px-6 py-2.5 rounded-lg font-bold transition-all shadow-md active:scale-95"
         >
           <Download size={20} />
-          Ekspor Excel (.xlsx)
+          {isExporting ? 'Menyiapkan Excel...' : 'Ekspor Excel (.xlsx)'}
         </button>
       </div>
 
@@ -128,6 +155,33 @@ export default function Laporan() {
             </select>
           </div>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <SummaryCard
+          title="Jumlah Transaksi"
+          value={filteredData.length}
+          icon={<ClipboardList size={20} />}
+          color="text-indigo-600 bg-indigo-50 dark:bg-indigo-900/20"
+        />
+        <SummaryCard
+          title="Total Barang Masuk"
+          value={totalIncoming}
+          icon={<ArrowUpRight size={20} />}
+          color="text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20"
+        />
+        <SummaryCard
+          title="Total Barang Keluar"
+          value={totalOutgoing}
+          icon={<ArrowDownRight size={20} />}
+          color="text-rose-600 bg-rose-50 dark:bg-rose-900/20"
+        />
+        <SummaryCard
+          title="Selisih Masuk - Keluar"
+          value={totalIncoming - totalOutgoing}
+          icon={<Boxes size={20} />}
+          color="text-amber-600 bg-amber-50 dark:bg-amber-900/20"
+        />
       </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
@@ -189,6 +243,21 @@ export default function Laporan() {
           </table>
         </div>
       </div>
+    </div>
+  );
+}
+
+function SummaryCard({ title, value, icon, color }: {
+  title: string;
+  value: number;
+  icon: React.ReactNode;
+  color: string;
+}) {
+  return (
+    <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+      <div className={`inline-flex p-3 rounded-xl ${color}`}>{icon}</div>
+      <p className="mt-4 text-sm font-medium text-slate-500 dark:text-slate-400">{title}</p>
+      <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{value.toLocaleString('id-ID')}</p>
     </div>
   );
 }

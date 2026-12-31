@@ -118,6 +118,16 @@ export default function MasterProduk() {
         </motion.div>
       )}
 
+      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
+        <div className="p-3 rounded-xl text-indigo-600 bg-indigo-50">
+          <Package size={22} />
+        </div>
+        <div>
+          <p className="text-sm font-medium text-slate-500">Produk Terfilter</p>
+          <p className="text-2xl font-bold text-slate-800">{(products?.length || 0).toLocaleString('id-ID')}</p>
+        </div>
+      </div>
+
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="p-4 border-b border-slate-100 flex items-center bg-slate-50/50">
           <div className="relative flex-1 max-w-md">

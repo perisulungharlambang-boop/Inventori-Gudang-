@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { PackageMinus, History, Trash2, Calendar as CalendarIcon, User, Plus, X } from 'lucide-react';
+import { PackageMinus, History, Trash2, Calendar as CalendarIcon, User, Plus, X, Package } from 'lucide-react';
 import { motion } from 'motion/react';
 import { format, isWithinInterval, startOfDay, endOfDay } from 'date-fns';
 import { id as idLocale } from 'date-fns/locale';
@@ -57,6 +57,8 @@ export default function BarangKeluar() {
       return matchProduct && matchSalesman && matchDate;
     });
   }, [transactions, filterStartDate, filterEndDate, filterProductId, filterSalesmanId]);
+
+  const totalFilteredQty = filteredTransactions.reduce((total, transaction) => total + transaction.qty, 0);
 
   const clearFilters = () => {
     setFilterStartDate('');
@@ -269,6 +271,22 @@ export default function BarangKeluar() {
           </div>
         </motion.div>
       )}
+
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-4">
+        <div className="p-3 rounded-xl text-rose-600 bg-rose-50 dark:bg-rose-900/20">
+          <Package size={22} />
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:gap-6">
+          <div>
+            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Transaksi Terfilter</p>
+            <p className="text-xl font-bold text-slate-800 dark:text-slate-100">{filteredTransactions.length.toLocaleString('id-ID')}</p>
+          </div>
+          <div>
+            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Total Qty Keluar</p>
+            <p className="text-xl font-bold text-rose-600">{totalFilteredQty.toLocaleString('id-ID')}</p>
+          </div>
+        </div>
+      </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 space-y-4 bg-slate-50/50 dark:bg-slate-800/50">
