@@ -45,6 +45,7 @@ function Sidebar({ isOpen, setIsOpen }: { isOpen: boolean, setIsOpen: (v: boolea
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.12 }}
             onClick={() => setIsOpen(false)}
             className="fixed inset-0 bg-black/50 z-40 lg:hidden"
           />
@@ -54,8 +55,9 @@ function Sidebar({ isOpen, setIsOpen }: { isOpen: boolean, setIsOpen: (v: boolea
       <motion.aside
         initial={false}
         animate={{ x: isOpen ? 0 : -280 }}
+        transition={{ type: 'tween', duration: 0.16, ease: 'easeOut' }}
         className={cn(
-          "fixed top-0 left-0 bottom-0 w-[280px] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 z-50 lg:translate-x-0 transition-transform duration-300 ease-in-out",
+          "fixed top-0 left-0 bottom-0 w-[280px] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 z-50 lg:translate-x-0",
           !isOpen && "lg:block"
         )}
       >
