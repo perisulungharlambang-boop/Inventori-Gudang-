@@ -474,6 +474,16 @@ Transactions Table
 - **IndexedDB (Dexie)**: Menyimpan semua master data dan transactions
 - **Backend Database**: Untuk persistence dan backup data (optional)
 
+### Template Backup JSON
+
+Gunakan [`database-backup-template.json`](./database-backup-template.json) sebagai kerangka file untuk fitur **Restore Database**. Isi array sesuai format berikut sebelum melakukan restore; proses restore akan mengganti data yang saat ini tersimpan.
+
+- `products`: `{ "id": 1, "name": "Nama produk", "sku": "SKU-001", "unit": "pcs" }`
+- `salesmen`: `{ "id": 1, "name": "Nama salesman", "code": "SLM-001" }`
+- `transactions`: `{ "id": 1, "date": "2026-01-31T00:00:00.000Z", "type": "IN", "docNumber": "SP-31012026", "productId": 1, "qty": 10, "note": "Opsional" }`
+
+Transaksi `OUT` dapat menyertakan `salesmanId`. `id` boleh dihilangkan agar dibuat otomatis saat restore; pastikan `productId` dan `salesmanId` merujuk ke data master yang sesuai.
+
 ---
 
 ## 🚀 Future Enhancements
